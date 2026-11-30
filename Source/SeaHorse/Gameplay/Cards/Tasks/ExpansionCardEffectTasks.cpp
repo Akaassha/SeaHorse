@@ -84,6 +84,7 @@ TArray<ASHCard*> UDoubleStoredPairEffectTask::GetCandidates() const
 	{
 		if (Pair.CardA == GetCardA() || Pair.bDoubleEffectThisTurn || Pair.State != EActivationPairState::Ready ||
 			!Mode->GetTurnComponent()->CanActivatePair(Player, Pair)) { continue; }
+		if (!UCardDefinition::CanReceivePanchoBoost(Pair.CardA->GetCardDefinition())) { continue; }
 		const auto* Effect = Cast<UCardEffectFragment>(UCardDefinition::FindFragmentByClass(
 			Pair.CardA->GetKnownCardDefinition(), UCardEffectFragment::StaticClass()));
 		if (!Effect || !Effect->EffectTaskClass) { continue; }

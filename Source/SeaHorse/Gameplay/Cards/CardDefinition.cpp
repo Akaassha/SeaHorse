@@ -2,6 +2,19 @@
 #include "Gameplay/Cards/Fragments/CardEffectFragment.h"
 #include "SeaHorse/Gameplay/Cards/Fragments/CardFragment.h"
 
+bool UCardDefinition::CanReceivePanchoBoost(TSubclassOf<UCardDefinition> Definition)
+{
+	if (!Definition) { return false; }
+	// Fimarik currently shares BP_DefaultCardEffect with other definitions. This
+	// restriction belongs to the card identity, not to that shared task class.
+	static const FSoftClassPath Fimarik(TEXT("/Game/SeaHorse/Cards/Definitions/Card_Fimarik.Card_Fimarik_C"));
+	for (const UClass* Class = Definition.Get(); Class; Class = Class->GetSuperClass())
+	{
+		if (FSoftClassPath(Class) == Fimarik) { return false; }
+	}
+	return true;
+}
+
 bool UCardDefinition::ArePairDefinitionsCompatible(TSubclassOf<UObject> A, TSubclassOf<UObject> B)
 {
 	if (!A || !B || !A->IsChildOf(StaticClass()) || !B->IsChildOf(StaticClass())) { return false; }

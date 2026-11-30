@@ -80,6 +80,8 @@ public:
 	void ScheduleSkippedTurn(ASHPlayerState* PlayerState);
 	void RegisterPendingPairSettlement(ASHCard* CardA, ASHCard* CardB);
 	void NotifyPairSettled(ASHCard* CardA, ASHCard* CardB);
+	/** A collected pair can no longer finish its activation-zone movement. */
+	void NotifyPairLeftActivationZone(ASHCard* CardA, ASHCard* CardB);
 	void NotifyEffectTaskFinished();
 	/** Called while Logout holds a transition block and after its hand becomes a BN. */
 	void HandlePlayerDisconnected(ASHPlayerState* Player, ASHHand* ConvertedHand);

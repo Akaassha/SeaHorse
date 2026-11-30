@@ -9,14 +9,36 @@
 #include "Blueprint/UserWidget.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/TextureRenderTarget2D.h"
 
 ASHCard::ASHCard()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	bReplicates = true;
 	SetReplicateMovement(false);
+}
+
+void ASHCard::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// BP_Card uses its actor tick only for dragging. Override the tick default
+	// serialized in existing Blueprints; the local controller wakes the dragged card.
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	SetActorTickEnabled(false);
+
+	// The thin card meshes trigger singular-matrix errors in UE 5.7's distance
+	// field uploads while moving. Keep them out of that lighting representation;
+	// their visible geometry, materials and regular shadow settings are unchanged.
+	TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		Mesh->SetAffectDistanceFieldLighting(false);
+	}
 }
 
 void ASHCard::Initialize_Implementation()
@@ -167,16 +189,17 @@ void ASHCard::RefreshCardFace()
 
 	const FVector2D DrawSize(512.0f, 768.0f);
 
-	CardFaceRenderTarget = WidgetRenderer->DrawWidget(
-		CardFaceWidget->TakeWidget(),
-		DrawSize
-	);
+	if (!IsValid(CardFaceRenderTarget))
+	{
+		// Preserve the format, filtering and gamma of DrawWidget's allocating overload.
+		CardFaceRenderTarget = FWidgetRenderer::CreateTargetFor(DrawSize, TF_Bilinear, true);
+	}
+	if (IsValid(CardFaceRenderTarget))
+	{
+		WidgetRenderer->DrawWidget(CardFaceRenderTarget, CardFaceWidget->TakeWidget(), DrawSize, 0.0f);
+	}
 
-	//checkf(
-	//	IsValid(CardFaceRenderTarget),
-	//	TEXT("Failed to render CardFaceWidget")
-	//);
-
+	// Keep the callback on every explicit refresh: BP may have recreated its material.
 	OnCardFaceRendered(CardFaceRenderTarget);
 }
 

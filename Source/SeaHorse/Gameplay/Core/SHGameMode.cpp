@@ -484,6 +484,10 @@ void ASHGameMode::MovePairToVictoryStack(ASHPlayerState* PlayerState, ASHCard* C
     RefreshPlayerScore(PlayerState);
 	CompleteQueuedPairActivation(CardA, CardB);
 	RemoveOrphanedRatfolkAutomatically();
+	// Gnushor may collect a newly created pair before it reaches its layout.
+	// Once the ownership/score transition is complete, that movement cannot
+	// report settlement and must no longer block the end of the current turn.
+	if (TurnComponent) { TurnComponent->NotifyPairLeftActivationZone(CardA, CardB); }
 }
 
 void ASHGameMode::CardActivateEffect(ASHPlayerState* InActivatingPlayer, ASHCard* CardA, ASHCard* CardB)

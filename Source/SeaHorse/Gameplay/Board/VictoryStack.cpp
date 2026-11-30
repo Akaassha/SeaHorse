@@ -191,7 +191,9 @@ void AVictoryStack::UpdateCardsLayout(float DeltaTime)
 		}
 		const FVector TargetLocation = AnchorTransform.TransformPosition(
 			StackCardOffset * static_cast<double>(CardIndex));
-		Card->SetActorLocation(FMath::VInterpTo(
-			Card->GetActorLocation(), TargetLocation, DeltaTime, LayoutInterpolationSpeed));
+		const FVector CurrentLocation = Card->GetActorLocation();
+		if (CurrentLocation.Equals(TargetLocation, UE_KINDA_SMALL_NUMBER)) { continue; }
+		Card->SetActorLocation(CurrentLocation.Equals(TargetLocation, 0.01)
+			? TargetLocation : FMath::VInterpTo(CurrentLocation, TargetLocation, DeltaTime, LayoutInterpolationSpeed));
 	}
 }

@@ -39,4 +39,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Card Rules")
 	static bool ArePairDefinitionsCompatible(TSubclassOf<UObject> A, TSubclassOf<UObject> B);
+
+	/** Card-specific permission shared by Pancho targeting and server validation. */
+	static bool CanReceivePanchoBoost(TSubclassOf<UCardDefinition> Definition);
 };

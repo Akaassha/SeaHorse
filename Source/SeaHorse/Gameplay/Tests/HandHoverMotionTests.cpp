@@ -226,6 +226,24 @@ bool FSHHandHoverMotionTest::RunTest(const FString& Parameters)
 	PC->ResolveCardCursorHit(Hit, Start, End, Resolved);
 	TestTrue(TEXT("Intentional selection remains a blocking hit"), Resolved.bBlockingHit);
 	TestEqual(TEXT("Intentional selection keeps its actual clickable surface"), Resolved.GetActor(), static_cast<AActor*>(Cards[2]));
+	Layout->FocusedCardIndexValue = INDEX_NONE;
+	Layout->SelectedCardIndexValue = INDEX_NONE;
+	Layout->UpdateSingleCardPosition(Cards[0], 0, 1);
+	const FTransform SettledTarget = Layout->CardsTransforms.FindChecked(Cards[0]);
+	for (int32 Frame = 0; Frame < 600; ++Frame) { Layout->MoveCardsToDesiredPositions(1.f / 60.f); }
+	TestTrue(TEXT("Idle interpolation settles within an imperceptible tolerance"), Cards[0]->GetActorTransform().Equals(SettledTarget, UE_KINDA_SMALL_NUMBER));
+	const FTransform RestingPose = Cards[0]->GetActorTransform();
+	for (int32 Frame = 0; Frame < 10; ++Frame) { Layout->MoveCardsToDesiredPositions(1.f / 60.f); }
+	TestTrue(TEXT("Settled card no longer receives interpolation updates"), Cards[0]->GetActorTransform().Equals(RestingPose, 0.0));
+	Cards[0]->AddActorWorldOffset(FVector(10, 0, 0));
+	Layout->MoveCardsToDesiredPositions(1.f / 60.f);
+	TestTrue(TEXT("Layout resumes if an effect moves a settled card"),
+		FVector::Dist(Cards[0]->GetActorLocation(), SettledTarget.GetLocation()) < 10.0);
+	Layout->FocusedCardIndexValue = 0;
+	Layout->UpdateSingleCardPosition(Cards[0], 0, 1);
+	const FTransform NewTarget = Layout->CardsTransforms.FindChecked(Cards[0]);
+	for (int32 Frame = 0; Frame < 600; ++Frame) { Layout->MoveCardsToDesiredPositions(1.f / 60.f); }
+	TestTrue(TEXT("A settled card still animates to a new hover target"), Cards[0]->GetActorTransform().Equals(NewTarget, UE_KINDA_SMALL_NUMBER));
 	World->DestroyWorld(false);
 	return true;
 }

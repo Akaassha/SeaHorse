@@ -36,6 +36,7 @@ bool FSHBulkVictoryPresentationTest::RunTest(const FString& Parameters)
         A->CardDefinition = UCardDefinition::StaticClass();
         B->CardDefinition = A->CardDefinition;
         Hand->AddActivationPairToLogicalHand(A, B);
+        Mode->TurnComponent->RegisterPendingPairSettlement(A, B);
         Hands.Add(Hand);
         FirstCards.Add(A);
     }
@@ -46,6 +47,7 @@ bool FSHBulkVictoryPresentationTest::RunTest(const FString& Parameters)
     Mode->MoveAllActivationPairsToVictoryStacks();
     Mode->FlushCompletedEffectPairs();
     TestEqual(TEXT("Each collected pair is queued only once"), Mode->CompletedEffectPairsWaitingForPresentation.Num(), 2);
+    TestTrue(TEXT("Queued collection retains movement barriers until cards actually leave the table"), Mode->TurnComponent->HasUnsettledPairs());
     for (int32 Index = 0; Index < Hands.Num(); ++Index)
     {
         TestNotNull(TEXT("Pair stays on table during circle"), Hands[Index]->FindActivationPair(FirstCards[Index]));
@@ -61,6 +63,7 @@ bool FSHBulkVictoryPresentationTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Each victory stack receives exactly one pair"), Hands[Index]->GetVictoryStack()->GetPairCount(), 1);
     }
     TestTrue(TEXT("Deferred moves are drained"), Mode->CompletedEffectPairsWaitingForPresentation.IsEmpty());
+    TestFalse(TEXT("Collected unsettled pairs cannot keep the turn blocked forever"), Mode->TurnComponent->HasUnsettledPairs());
     World->DestroyWorld(false);
     return true;
 }

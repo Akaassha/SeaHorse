@@ -21,6 +21,9 @@ public:
 	/** Editor migration for the authored settings screen, preserving its designer layout and back action. */
 	UFUNCTION(BlueprintCallable, Category = "Frontend|Editor")
 	static bool UpgradeSettingsLanguageWidget(bool bSave = false);
+	/** Retarget the results widget's host-only visibility to its restart button. */
+	UFUNCTION(BlueprintCallable, Category = "Match|Editor")
+	static bool UpgradeMatchResultsVisibility(bool bSave = false);
 	/** Keeps at most MaxCharacters display characters, adding an ellipsis only if shortened.
 	 * The optional ellipsis is extra (not included in MaxCharacters). Nonpositive limits return empty text.
 	 * Intended for display: keep the original text for gameplay and identity.

@@ -2,6 +2,7 @@
 #include "Gameplay/Core/SHGameState.h"
 #include "Gameplay/Core/SHPlayerState.h"
 #include "Gameplay/Cards/SHCard.h"
+#include "Gameplay/Cards/CardDefinition.h"
 #include "Gameplay/Cards/Tasks/CardEffectTask.h"
 #include "Gameplay/Board/VictoryStack.h"
 #include "Gameplay/SHHand.h"
@@ -13,6 +14,7 @@ bool ASHGameMode::ApplyPanchoBoost(ASHPlayerState* Player, ASHCard* PanchoCard, 
 	const FActivatedPair* Source = Hand->FindActivationPair(PanchoCard);
 	FActivatedPair* Target = Hand->FindActivationPair(TargetCard);
 	if (!Source || !Target || Source == Target || Target->bDoubleEffectThisTurn || Target->State != EActivationPairState::Ready) { return false; }
+	if (!IsValid(Target->CardA) || !UCardDefinition::CanReceivePanchoBoost(Target->CardA->GetCardDefinition())) { return false; }
 	FPanchoBoost& Boost = PanchoBoosts.FindOrAdd(Source->CardA);
 	if (Boost.bRefundPending) { return false; }
 	if (!Boost.CardA.IsValid())

@@ -570,6 +570,15 @@ void UTurnComponent::NotifyEffectTaskFinished()
 	TryCompleteDeferredEndTurn();
 }
 
+void UTurnComponent::NotifyPairLeftActivationZone(ASHCard* CardA, ASHCard* CardB)
+{
+	CheckServerAuthority();
+	// Release only this movement barrier, without replaying the pair-settled
+	// presentation or making a pair in the victory stack ready for activation.
+	PendingPairSettlements.Remove(FActivatedPair{CardA, CardB, false});
+	TryCompleteDeferredEndTurn();
+}
+
 void UTurnComponent::BeginTurnTransitionBlock(FName EffectId)
 {
 	CheckServerAuthority();

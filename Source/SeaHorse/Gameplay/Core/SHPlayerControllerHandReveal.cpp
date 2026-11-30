@@ -130,6 +130,7 @@ void ASHPlayerController::ClientBeginHandReveal_Implementation(FGuid SessionId, 
 	{
 		PlayerInput->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
 	}
+	if (IsValid(LocallyDraggedCard)) { LocallyDraggedCard->SetActorTickEnabled(false); }
 	LocallyDraggedCard = nullptr;
 	LastPreviewCard = nullptr;
 	LastPreviewInsertIndex = INDEX_NONE;
@@ -220,6 +221,7 @@ void ASHPlayerController::ClientBeginHandComparison_Implementation(FGuid Session
 	{
 		PlayerInput->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
 	}
+	if (IsValid(LocallyDraggedCard)) { LocallyDraggedCard->SetActorTickEnabled(false); }
 	LocallyDraggedCard = nullptr;
 	LastPreviewCard = nullptr;
 	LastPreviewInsertIndex = INDEX_NONE;

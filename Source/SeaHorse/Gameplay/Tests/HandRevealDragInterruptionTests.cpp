@@ -108,6 +108,8 @@ bool FSHHandRevealInterruptsDragTest::RunTest(const FString& Parameters)
 	ASHHand* Hand = World->SpawnActor<ASHHand>(HandClass);
 	Hand->SetOwner(PC); Player->SetHand(Hand); Hand->SetRepresentedPlayerState(Player);
 	ASHCard* Card = World->SpawnActor<ASHCard>(CardClass);
+	Card->RegisterAllActorTickFunctions(true, false);
+	TestFalse(TEXT("Saved BP card starts with its idle tick disabled"), Card->IsActorTickEnabled());
 	Card->SetCardDefinition(SeaHorse); Hand->AddCard(Card, 0);
 	auto* Layout = Hand->FindComponentByClass<USHHandCardsLayoutComponent>();
 	auto* PressedProperty = FindFProperty<FObjectPropertyBase>(ControllerClass, TEXT("PressedCard"));
@@ -147,8 +149,8 @@ bool FSHHandRevealInterruptsDragTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The mouse button was physically held before interruption"), PC->PlayerInput->IsPressed(EKeys::LeftMouseButton));
 	PressedProperty->SetObjectPropertyValue_InContainer(PC, Card);
 	DraggingProperty->SetPropertyValue_InContainer(PC, true);
-	PC->BeginLocalCardDrag(Card);
 	Card->ProcessEvent(StartDragging, nullptr);
+	TestTrue(TEXT("Actual Blueprint drag entry wakes the card tick"), Card->IsActorTickEnabled());
 	TestFalse(TEXT("Real Blueprint starts a drag by disabling card collision"), Card->GetActorEnableCollision());
 	TestEqual(TEXT("Native controller tracks the same card"), PC->GetLocallyDraggedCard(), Card);
 	const TArray<ASHCard*> OriginalOrder = Hand->GetCards();
@@ -159,6 +161,7 @@ bool FSHHandRevealInterruptsDragTest::RunTest(const FString& Parameters)
 	PC->ClientBeginHandReveal_Implementation(Session, Hand, Stage, {}, true, false, nullptr);
 	TestTrue(TEXT("Reveal mode is active before the queued release is processed"), PC->IsViewingRevealedHand());
 	TestNull(TEXT("Opening reveal clears the native drag immediately"), PC->GetLocallyDraggedCard());
+	TestFalse(TEXT("Reveal interruption stops the card tick immediately"), Card->IsActorTickEnabled());
 
 	// Use the actual saved input bindings. A normal InputKey call would now be swallowed by reveal mode.
 	PC->PlayerInput->ProcessInputStack(InputStack, 1.f / 60.f, false);
@@ -178,6 +181,16 @@ bool FSHHandRevealInterruptsDragTest::RunTest(const FString& Parameters)
 	PC->ClientEndHandReveal_Implementation(Session);
 	TestFalse(TEXT("Reveal closes normally after cancelling the drag"), PC->IsViewingRevealedHand());
 	TestFalse(TEXT("Old BP drag cannot resume when the reveal closes"), DraggingProperty->GetPropertyValue_InContainer(PC));
+	Card->ProcessEvent(StartDragging, nullptr);
+	TestTrue(TEXT("Card tick can wake again after a cancelled drag"), Card->IsActorTickEnabled());
+	if (UFunction* StopDragging = Card->FindFunction(TEXT("StopDragging")))
+	{
+		Card->ProcessEvent(StopDragging, nullptr);
+		TestFalse(TEXT("Actual Blueprint drop entry stops the card tick"), Card->IsActorTickEnabled());
+		TestNull(TEXT("Normal drop clears local drag tracking"), PC->GetLocallyDraggedCard());
+		TestTrue(TEXT("Normal drop restores card collision"), Card->GetActorEnableCollision());
+	}
+	else { AddError(TEXT("Saved BP card is missing StopDragging")); }
 	PC->UnPossess();
 	ViewportClient->Viewport = nullptr; LocalPlayer->ViewportClient = nullptr;
 	LocalPlayer->PlayerController = nullptr; PC->Player = nullptr;

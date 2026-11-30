@@ -32,6 +32,8 @@ public:
 	// Sets default values for this actor's properties
 	ASHCard();
 
+	virtual void PostInitializeComponents() override;
+
 	void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const;
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)

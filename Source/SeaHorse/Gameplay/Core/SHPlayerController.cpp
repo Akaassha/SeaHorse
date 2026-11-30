@@ -1689,7 +1689,12 @@ void ASHPlayerController::BeginLocalCardDrag(ASHCard* Card)
     {
         return;
     }
+    if (IsValid(LocallyDraggedCard) && LocallyDraggedCard != Card)
+    {
+        LocallyDraggedCard->SetActorTickEnabled(false);
+    }
     LocallyDraggedCard = Card;
+    Card->SetActorTickEnabled(true);
     LastPreviewCard = nullptr;
     LastPreviewInsertIndex = INDEX_NONE;
 	bLastPreviewIsOwnHandReorder = false;
@@ -1726,6 +1731,7 @@ void ASHPlayerController::EndLocalCardDrag(ASHCard* Card)
 			ServerTakeCard(Card, LastPreviewInsertIndex);
 		}
 	}
+    if (IsValid(LocallyDraggedCard)) { LocallyDraggedCard->SetActorTickEnabled(false); }
     LocallyDraggedCard = nullptr;
     LastPreviewCard = nullptr;
     LastPreviewInsertIndex = INDEX_NONE;

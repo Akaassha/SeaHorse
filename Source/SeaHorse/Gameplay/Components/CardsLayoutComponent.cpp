@@ -8,6 +8,21 @@
 #include "SeaHorse/Gameplay/Core/SHPlayerState.h"
 #include "UObject/UnrealType.h"
 
+namespace
+{
+void InterpolateCardTransform(ASHCard* Card, const FTransform& Target, float DeltaTime)
+{
+	const FTransform& Current = Card->GetActorTransform();
+	// Component transforms can normalize the target quaternion on assignment.
+	if (Current.Equals(Target, UE_KINDA_SMALL_NUMBER)) { return; }
+	// MoveComponent discards very small translation steps. Finish the last 0.1 mm
+	// once rotation/scale have settled, instead of interpolating that tail forever.
+	const bool bSettled = Current.TranslationEquals(Target, 0.01) &&
+		Current.RotationEquals(Target, UE_KINDA_SMALL_NUMBER) && Current.Scale3DEquals(Target, UE_KINDA_SMALL_NUMBER);
+	Card->SetActorTransform(bSettled ? Target : UKismetMathLibrary::TInterpTo(Current, Target, DeltaTime, 5.0f));
+}
+}
+
 USHCardsLayoutComponent::USHCardsLayoutComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -119,8 +134,7 @@ void USHHandCardsLayoutComponent::MoveCardsToDesiredPositions(float DeltaTime)
 		ASHCard* Card = Entry.Key;
 		if (CanLayoutHandCard(Card) && Card != DraggedCard && !IsLocallyDraggedCard(Card))
 		{
-			Card->SetActorTransform(UKismetMathLibrary::TInterpTo(
-				Card->GetActorTransform(), Entry.Value, DeltaTime, 5.0f));
+			InterpolateCardTransform(Card, Entry.Value, DeltaTime);
 		}
 	}
 }
@@ -478,18 +492,16 @@ void USHActivatableCardsLayoutComponent::MovePairsToDesiredPositions(float Delta
 		FRotator CardBRotation = CardBTarget.Rotator();
 		CardBRotation.Yaw += 8.0;
 		CardBTarget.SetRotation(CardBRotation.Quaternion());
-		Pair.CardA->SetActorTransform(UKismetMathLibrary::TInterpTo(
-			Pair.CardA->GetActorTransform(), CardATarget, DeltaTime, 5.0f));
-		Pair.CardB->SetActorTransform(UKismetMathLibrary::TInterpTo(
-			Pair.CardB->GetActorTransform(), CardBTarget, DeltaTime, 5.0f));
+		InterpolateCardTransform(Pair.CardA, CardATarget, DeltaTime);
+		InterpolateCardTransform(Pair.CardB, CardBTarget, DeltaTime);
 
 		if (FVector::Dist(Pair.CardA->GetActorLocation(), CardATarget.GetLocation()) <= 5.0 &&
 			FVector::Dist(Pair.CardB->GetActorLocation(), CardBTarget.GetLocation()) <= 5.0)
 		{
 			// Finish interpolation at an exact transform so presentation code has a
 			// deterministic moment at which card movement is complete on every client.
-			Pair.CardA->SetActorTransform(CardATarget);
-			Pair.CardB->SetActorTransform(CardBTarget);
+			if (!Pair.CardA->GetActorTransform().Equals(CardATarget, UE_KINDA_SMALL_NUMBER)) { Pair.CardA->SetActorTransform(CardATarget); }
+			if (!Pair.CardB->GetActorTransform().Equals(CardBTarget, UE_KINDA_SMALL_NUMBER)) { Pair.CardB->SetActorTransform(CardBTarget); }
 			SetCardActivatable(Pair.CardA, true);
 			SetCardActivatable(Pair.CardB, true);
 			OwningHand->NotifyPairSettled(Pair.CardA, Pair.CardB);

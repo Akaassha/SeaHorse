@@ -1628,6 +1628,30 @@ bool FSHPanchoAllCardsTest::RunTest(const FString& Parameters)
 		if (Name == TEXT("Card_Wilhelm")) { for (int32 I = 0; I < Variant; ++I) { SpecialCards.Add(T.Card(Hand, SeaHorse)); } }
 		ASHCard* Target = T.Pair(Hand, Definition);
 		ASHCard* Support = T.Pair(Hand, Pancho);
+		if (Name == TEXT("Card_Fimarik"))
+		{
+			ASHCard* AllowedTarget = T.Pair(Hand, Gloria);
+			const FActivatedPair FimarikPair = *Hand->FindActivationPair(Target);
+			for (ASHCard* Card : {FimarikPair.CardA.Get(), FimarikPair.CardB.Get()})
+			{
+				TestFalse(TEXT("Server rejects a direct Pancho boost of either Fimarik card"), T.Mode->ApplyPanchoBoost(Player, Support, Card));
+			}
+			TestTrue(TEXT("Rejected boost creates no pending payment"), T.Mode->PanchoBoosts.IsEmpty());
+			T.Mode->RequestStoredPairActivation(Player, Support); T.Advance();
+			const auto* Pending = T.Mode->PendingPairSelections.Find(Player);
+			if (TestNotNull(TEXT("Pancho still offers eligible pairs"), Pending))
+			{
+				TestFalse(TEXT("First Fimarik card is excluded"), Pending->CandidateCards.Contains(FimarikPair.CardA));
+				TestFalse(TEXT("Second Fimarik card is excluded"), Pending->CandidateCards.Contains(FimarikPair.CardB));
+				TestTrue(TEXT("Gloria remains an eligible target"), Pending->CandidateCards.Contains(AllowedTarget));
+			}
+			T.Mode->SubmitActivationPairSelection(Player, Target); T.Advance();
+			TestFalse(TEXT("Invalid client selection cannot boost Fimarik"), Hand->FindActivationPair(Target)->bDoubleEffectThisTurn);
+			TestTrue(TEXT("Invalid selection leaves the valid choice pending"), T.Mode->PendingPairSelections.Contains(Player));
+			T.Mode->SubmitActivationPairSelection(Player, AllowedTarget); T.Advance();
+			TestTrue(TEXT("Pancho can still boost a valid pair after rejection"), Hand->FindActivationPair(AllowedTarget)->bDoubleEffectThisTurn);
+			continue;
+		}
 		T.Mode->RequestStoredPairActivation(Player, Support); T.Advance();
 		T.Mode->SubmitActivationPairSelection(Player, Target); T.Advance();
 		if (!TestTrue(*Name, Hand->FindActivationPair(Target)->bDoubleEffectThisTurn)) { continue; }
