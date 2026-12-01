@@ -196,17 +196,46 @@ void ASHGameState::OnRep_MatchReady()
 
 void ASHGameState::OnRep_CurrentPlayer()
 {
-    NotifyTurnStateChanged();
-    OnCurrentPlayerChanged();
+    bReplicatedCurrentPlayerChanged = true;
 }
 
 void ASHGameState::OnRep_TurnPhase()
 {
+    bReplicatedTurnPhaseChanged = true;
+}
+
+void ASHGameState::PostRepNotifies()
+{
+    Super::PostRepNotifies();
+
+    const bool bPlayerChanged = bReplicatedCurrentPlayerChanged;
+    const bool bPhaseChanged = bReplicatedTurnPhaseChanged;
+    bReplicatedCurrentPlayerChanged = false;
+    bReplicatedTurnPhaseChanged = false;
+    if (bPlayerChanged || bPhaseChanged)
+    {
+        // The HUD starts its turn animation from this event. Publish once
+        // when both replicated fields are delivered in the same update.
+        NotifyTurnStateChanged();
+    }
+    if (bPlayerChanged)
+    {
+        OnCurrentPlayerChanged();
+    }
+    if (bPhaseChanged)
+    {
+        OnTurnPhaseChanged();
+    }
+}
+
+void ASHGameState::RefreshTurnPresentation()
+{
     NotifyTurnStateChanged();
+    OnCurrentPlayerChanged();
     OnTurnPhaseChanged();
 }
 
-void ASHGameState::SetCurrentPlayer(ASHPlayerState* PlayerState)
+void ASHGameState::SetCurrentPlayer(ASHPlayerState* PlayerState, TOptional<ETurnPhase> NewTurnPhase)
 {
     checkf(HasAuthority(), TEXT("CurrentPlayer can only be changed by server"));
 	// SetCurrentPlayer marks a turn start, also when only one human remains.
@@ -227,9 +256,17 @@ void ASHGameState::SetCurrentPlayer(ASHPlayerState* PlayerState)
 	}
 
     CurrentPlayer = PlayerState;
+    if (NewTurnPhase.IsSet())
+    {
+        CurrentTurnPhase = NewTurnPhase.GetValue();
+    }
 
     NotifyTurnStateChanged();
     OnCurrentPlayerChanged();
+    if (NewTurnPhase.IsSet())
+    {
+        OnTurnPhaseChanged();
+    }
 }
 
 bool ASHGameState::IsCurrentPlayer(const ASHPlayerState* PlayerState) const

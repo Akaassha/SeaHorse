@@ -54,6 +54,32 @@ struct FEffectTestWorld
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSHTurnHandoffTest, "SeaHorse.Gameplay.Players.TurnHandoff",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FSHTurnHandoffTest::RunTest(const FString& Parameters)
+{
+	FEffectTestWorld T;
+	T.HandA->AddCard(T.World->SpawnActor<ASHCard>(), 0);
+	T.HandB->AddCard(T.World->SpawnActor<ASHCard>(), 0);
+	T.Turns->MarkPairingActionUsed();
+	T.EndTurn();
+
+	TestEqual(TEXT("The next human owns the turn"), T.State->GetCurrentPlayer(), T.B);
+	TestEqual(TEXT("The next turn starts in first pairing"), T.State->GetTurnPhase(), ETurnPhase::FirstPairing);
+	TestFalse(TEXT("The next player has their pairing action"), T.Turns->IsPairingActionUsed());
+	TestTrue(TEXT("The next player may draw"), T.Turns->CanDrawCardFromHand(T.B, T.HandA));
+	TestFalse(TEXT("The previous player cannot draw"), T.Turns->CanDrawCardFromHand(T.A, T.HandB));
+	T.Turns->SkipCurrentPhase(T.A);
+	TestEqual(TEXT("The previous player cannot advance the new turn"), T.State->GetTurnPhase(), ETurnPhase::FirstPairing);
+	T.Turns->SkipCurrentPhase(T.B);
+	TestEqual(TEXT("The next player can advance to drawing"), T.State->GetTurnPhase(), ETurnPhase::DrawCard);
+	T.Turns->HandleCardDrawnFromHand(T.B, T.HandA);
+	TestEqual(TEXT("Drawing opens second pairing"), T.State->GetTurnPhase(), ETurnPhase::SecondPairing);
+	T.Turns->SkipCurrentPhase(T.B);
+	TestEqual(TEXT("The next player can finish their turn"), T.State->GetCurrentPlayer(), T.A);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSHSkippedTurnDurationTest, "SeaHorse.Gameplay.Effects.SkippedTurnDuration",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FSHSkippedTurnDurationTest::RunTest(const FString& Parameters)

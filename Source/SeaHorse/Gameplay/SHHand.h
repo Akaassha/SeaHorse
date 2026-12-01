@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "UObject/SoftObjectPtr.h"
 #include "SHHand.generated.h"
 
 class ASHCard;
@@ -11,6 +12,7 @@ class AVictoryStack;
 class ASHPlayerState;
 class ASHPlayerRepresentation;
 class UNiagaraSystem;
+class UNiagaraComponent;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNPCStackShuffled);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHandCardsChanged, int32, CardCount);
 
@@ -87,6 +89,9 @@ class SEAHORSE_API ASHHand : public AActor
 public:
 	// Sets default values for this actor's properties
 	ASHHand();
+
+	bool TraceProtectionBarrier(const FVector& Origin, const FVector& Direction, double& Distance) const;
+	void PlayProtectionBarrierReaction();
 	/** Local hover for this visual seat, resolved against actual card geometry. */
 	UFUNCTION(BlueprintPure, Category = "Cards|Interaction")
 	ASHCard* GetHoveredHandCard() const;
@@ -209,6 +214,12 @@ protected:
 	/** Name of the existing Niagara component in BP_Hand. Its transform/system stay designer-owned. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player Area|Protection")
 	FName ProtectionBarrierComponentName = TEXT("NS_Barrier");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Protection")
+	TSoftClassPtr<AActor> ProtectionBarrierClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Protection", meta = (ClampMin = "0.0"))
+	float ProtectionBarrierRadius = 45.45f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Cards)
 	TArray<TObjectPtr<ASHCard>> Cards;
@@ -334,6 +345,16 @@ private:
 	void RefreshPlayerPicker();
 	void RefreshLocalCardsPresentation();
 	void RefreshProtectionBarrier();
+	void UpdateProtectionBarrierReaction();
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> ProtectionBarrierActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ProtectionBarrierEffect;
+
+	FTimerHandle ProtectionBarrierReactionTimer;
+	double ProtectionBarrierReactionStart = 0.0;
 	UFUNCTION()
 	void HandleProtectionChanged(bool bProtected);
 

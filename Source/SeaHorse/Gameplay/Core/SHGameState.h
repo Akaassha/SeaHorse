@@ -123,6 +123,7 @@ public:
 	void FinishGame(const TArray<FSHMatchResult>& Results, const TArray<ASHHand*>& AutomaticallyLosingNPCs = {});
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PostRepNotifies() override;
 
 	virtual void AddPlayerState(APlayerState* PlayerState) override;
 
@@ -158,9 +159,11 @@ public:
 	UFUNCTION()
 	void OnRep_TurnPhase();
 
-	void SetCurrentPlayer(ASHPlayerState* PlayerState);
+	void SetCurrentPlayer(ASHPlayerState* PlayerState, TOptional<ETurnPhase> NewTurnPhase = {});
 
 	void SetTurnPhase(ETurnPhase NewTurnPhase);
+
+	void RefreshTurnPresentation();
 
 protected:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match|Rules")
@@ -181,6 +184,8 @@ protected:
 	void OnRep_FinishedMatch();
 
 private:
+	bool bReplicatedCurrentPlayerChanged = false;
+	bool bReplicatedTurnPhaseChanged = false;
 	void HandleMatchReady();
 	void NotifyTurnStateChanged();
 };

@@ -588,6 +588,29 @@ bool ASHPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		return true;
 	}
 	if (ActiveReactionOfferId != INDEX_NONE) { return true; }
+	if (IsLocalController() && Params.Key == EKeys::LeftMouseButton && Params.Event == IE_Pressed)
+	{
+		FVector Origin;
+		FVector Direction;
+		if (DeprojectMousePositionToWorld(Origin, Direction))
+		{
+			ASHHand* HitHand = nullptr;
+			double ClosestDistance = TNumericLimits<double>::Max();
+			for (TActorIterator<ASHHand> Hand(GetWorld()); Hand; ++Hand)
+			{
+				double Distance;
+				if (Hand->TraceProtectionBarrier(Origin, Direction, Distance) && Distance < ClosestDistance)
+				{
+					HitHand = *Hand;
+					ClosestDistance = Distance;
+				}
+			}
+			if (HitHand)
+			{
+				HitHand->PlayProtectionBarrierReaction();
+			}
+		}
+	}
 	if (IsLocalController() && Params.Key == EKeys::RightMouseButton)
 	{
 		if (Params.Event == IE_Pressed)
@@ -820,6 +843,8 @@ void ASHPlayerController::TrySetupTableView()
 	{
 		bLocalMatchUIInitialized = true;
 		OnLocalMatchUIReady(LocalPlayerState, SHGameState);
+		// The initial turn can replicate before the table and HUD are ready.
+		SHGameState->RefreshTurnPresentation();
 	}
 	GetWorldTimerManager().ClearTimer(TableSetupRetryTimer);
 

@@ -26,9 +26,8 @@ void UTurnComponent::InitializeTurns(ASHPlayerState* StartingPlayer)
 	checkf(IsValid(StartingPlayer), TEXT("Cannot initialize turns without a starting player"));
 
 	ASHGameState* GameState = GetSHGameState();
-	GameState->SetCurrentPlayer(StartingPlayer);
 	bPairingActionUsed = false;
-	GameState->SetTurnPhase(ETurnPhase::FirstPairing);
+	GameState->SetCurrentPlayer(StartingPlayer, ETurnPhase::FirstPairing);
 }
 
 void UTurnComponent::CompleteCurrentPhase(ETurnPhaseEndReason Reason)
@@ -537,10 +536,8 @@ void UTurnComponent::EndTurn()
 			if (Pair.bDoubleEffectThisTurn) { Hand->FindActivationPair(Pair.CardA)->bDoubleEffectThisTurn = false; Hand->ForceNetUpdate(); }
 		}
 	}
-	GameState->SetCurrentPlayer(NextPlayer);
 	NextPlayer->SetProtectedFromCardEffects(false);
-	bPairingActionUsed = false;
-	GameState->SetTurnPhase(ETurnPhase::FirstPairing);
+	InitializeTurns(NextPlayer);
 }
 
 void UTurnComponent::RegisterPendingPairSettlement(ASHCard* CardA, ASHCard* CardB)

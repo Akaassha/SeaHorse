@@ -29,8 +29,8 @@ ASHHand::ASHHand()
 
 	bReplicates = true;
     SetReplicateMovement(false);
-
-
+	ProtectionBarrierClass = TSoftClassPtr<AActor>(FSoftObjectPath(
+		TEXT("/Game/SeaHorse/VFX/MagicBarrier/BP_Barrier.BP_Barrier_C")));
 }
 
 void ASHHand::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -104,6 +104,11 @@ void ASHHand::BeginPlay()
 
 void ASHHand::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(ProtectionBarrierReactionTimer);
+	if (IsValid(ProtectionBarrierActor))
+	{
+		ProtectionBarrierActor->Destroy();
+	}
 	if (IsValid(RepresentedPlayerState))
 	{
 		RepresentedPlayerState->OnProtectionChanged.RemoveDynamic(this, &ASHHand::HandleProtectionChanged);
@@ -164,6 +169,16 @@ void ASHHand::RefreshProtectionBarrier()
 	// This actor is a local visual slot; its logical owner can be a different player.
 	const bool bShowBarrier = GetNetMode() != NM_DedicatedServer &&
 		IsValid(RepresentedPlayerState) && RepresentedPlayerState->IsProtectedFromCardEffects();
+	if (!bShowBarrier)
+	{
+		GetWorldTimerManager().ClearTimer(ProtectionBarrierReactionTimer);
+		ProtectionBarrierEffect = nullptr;
+		if (IsValid(ProtectionBarrierActor))
+		{
+			ProtectionBarrierActor->Destroy();
+			ProtectionBarrierActor = nullptr;
+		}
+	}
 	TInlineComponentArray<UNiagaraComponent*> NiagaraComponents(this);
 	for (UNiagaraComponent* Component : NiagaraComponents)
 	{
@@ -171,11 +186,38 @@ void ASHHand::RefreshProtectionBarrier()
 		{
 			continue;
 		}
+		if (bShowBarrier && !IsValid(ProtectionBarrierActor) && GetWorld()->HasBegunPlay())
+		{
+			if (UClass* BarrierClass = ProtectionBarrierClass.LoadSynchronous())
+			{
+				FActorSpawnParameters SpawnParameters;
+				SpawnParameters.Owner = this;
+				SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				ProtectionBarrierActor = GetWorld()->SpawnActor<AActor>(
+					BarrierClass, Component->GetComponentTransform(), SpawnParameters);
+				if (IsValid(ProtectionBarrierActor))
+				{
+					ProtectionBarrierEffect = ProtectionBarrierActor->FindComponentByClass<UNiagaraComponent>();
+					if (IsValid(ProtectionBarrierEffect))
+					{
+						ProtectionBarrierActor->SetReplicates(false);
+						ProtectionBarrierActor->SetActorEnableCollision(false);
+						ProtectionBarrierActor->AttachToComponent(Component, FAttachmentTransformRules::KeepWorldTransform);
+					}
+					else
+					{
+						ProtectionBarrierActor->Destroy();
+						ProtectionBarrierActor = nullptr;
+					}
+				}
+			}
+		}
+		const bool bShowLegacyBarrier = bShowBarrier && !IsValid(ProtectionBarrierActor);
 		Component->SetAutoDestroy(false);
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Component->SetHiddenInGame(!bShowBarrier);
-		Component->SetVisibility(bShowBarrier);
-		if (bShowBarrier)
+		Component->SetHiddenInGame(!bShowLegacyBarrier);
+		Component->SetVisibility(bShowLegacyBarrier);
+		if (bShowLegacyBarrier)
 		{
 			if (!Component->IsActive())
 			{
@@ -186,6 +228,67 @@ void ASHHand::RefreshProtectionBarrier()
 		{
 			Component->DeactivateImmediate();
 		}
+	}
+}
+
+bool ASHHand::TraceProtectionBarrier(const FVector& Origin, const FVector& Direction, double& Distance) const
+{
+	if (!IsValid(ProtectionBarrierEffect) || ProtectionBarrierRadius <= 0.0f)
+	{
+		return false;
+	}
+
+	// Intersect in Niagara local space so the query follows the authored transform.
+	const FTransform Transform = ProtectionBarrierEffect->GetComponentTransform();
+	const FVector LocalOrigin = Transform.InverseTransformPosition(Origin);
+	const FVector LocalDirection = Transform.InverseTransformVector(Direction);
+	const double A = LocalDirection.SizeSquared();
+	const double B = FVector::DotProduct(LocalOrigin, LocalDirection);
+	const double C = LocalOrigin.SizeSquared() - FMath::Square(ProtectionBarrierRadius);
+	const double Discriminant = B * B - A * C;
+	if (A <= UE_DOUBLE_SMALL_NUMBER || Discriminant < 0.0)
+	{
+		return false;
+	}
+
+	const double Root = FMath::Sqrt(Discriminant);
+	Distance = (-B - Root) / A;
+	if (Distance < 0.0)
+	{
+		Distance = (-B + Root) / A;
+	}
+	return Distance >= 0.0;
+}
+
+void ASHHand::PlayProtectionBarrierReaction()
+{
+	if (!IsValid(ProtectionBarrierEffect))
+	{
+		return;
+	}
+
+	ProtectionBarrierReactionStart = GetWorld()->GetTimeSeconds();
+	UpdateProtectionBarrierReaction();
+	GetWorldTimerManager().SetTimer(ProtectionBarrierReactionTimer, this,
+		&ASHHand::UpdateProtectionBarrierReaction, 1.0f / 60.0f, true);
+}
+
+void ASHHand::UpdateProtectionBarrierReaction()
+{
+	constexpr float RippleDuration = 0.6f;
+	constexpr float PulseAttack = 0.05f;
+	constexpr float PulseDuration = 0.3f;
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - ProtectionBarrierReactionStart);
+	if (IsValid(ProtectionBarrierEffect))
+	{
+		const float Pulse = Elapsed < PulseAttack ? Elapsed / PulseAttack
+			: 1.0f - FMath::Clamp((Elapsed - PulseAttack) / (PulseDuration - PulseAttack), 0.0f, 1.0f);
+		ProtectionBarrierEffect->SetVariableFloat(TEXT("User.RippleProgress"), FMath::Clamp(Elapsed / RippleDuration, 0.0f, 1.0f));
+		ProtectionBarrierEffect->SetVariableFloat(TEXT("User.ClickPulse"), Pulse);
+	}
+	if (!IsValid(ProtectionBarrierEffect) || Elapsed >= RippleDuration)
+	{
+		GetWorldTimerManager().ClearTimer(ProtectionBarrierReactionTimer);
 	}
 }
 

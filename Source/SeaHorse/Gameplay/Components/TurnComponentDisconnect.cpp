@@ -70,7 +70,6 @@ void UTurnComponent::HandlePlayerDisconnected(ASHPlayerState* Player, ASHHand* C
 	}
 	else
 	{
-		State->SetCurrentPlayer(nullptr);
-		State->SetTurnPhase(ETurnPhase::None);
+		State->SetCurrentPlayer(nullptr, ETurnPhase::None);
 	}
 }
