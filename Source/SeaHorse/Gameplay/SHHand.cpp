@@ -260,13 +260,15 @@ bool ASHHand::TraceProtectionBarrier(const FVector& Origin, const FVector& Direc
 	return Distance >= 0.0;
 }
 
-void ASHHand::PlayProtectionBarrierReaction()
+void ASHHand::PlayProtectionBarrierReaction(const FVector& ImpactPoint)
 {
 	if (!IsValid(ProtectionBarrierEffect))
 	{
 		return;
 	}
 
+	const FVector ImpactDirection = (ImpactPoint - ProtectionBarrierEffect->GetComponentLocation()).GetSafeNormal();
+	ProtectionBarrierEffect->SetVariableVec3(TEXT("User.ImpactDirection"), ImpactDirection);
 	ProtectionBarrierReactionStart = GetWorld()->GetTimeSeconds();
 	UpdateProtectionBarrierReaction();
 	GetWorldTimerManager().SetTimer(ProtectionBarrierReactionTimer, this,
@@ -278,13 +280,14 @@ void ASHHand::UpdateProtectionBarrierReaction()
 	constexpr float RippleDuration = 0.6f;
 	constexpr float PulseAttack = 0.05f;
 	constexpr float PulseDuration = 0.3f;
+	constexpr float PulseIntensity = 20.0f;
 	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - ProtectionBarrierReactionStart);
 	if (IsValid(ProtectionBarrierEffect))
 	{
 		const float Pulse = Elapsed < PulseAttack ? Elapsed / PulseAttack
 			: 1.0f - FMath::Clamp((Elapsed - PulseAttack) / (PulseDuration - PulseAttack), 0.0f, 1.0f);
 		ProtectionBarrierEffect->SetVariableFloat(TEXT("User.RippleProgress"), FMath::Clamp(Elapsed / RippleDuration, 0.0f, 1.0f));
-		ProtectionBarrierEffect->SetVariableFloat(TEXT("User.ClickPulse"), Pulse);
+		ProtectionBarrierEffect->SetVariableFloat(TEXT("User.ClickPulse"), Pulse * PulseIntensity);
 	}
 	if (!IsValid(ProtectionBarrierEffect) || Elapsed >= RippleDuration)
 	{

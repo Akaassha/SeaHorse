@@ -261,7 +261,8 @@ void ASHCard::NotifyActorOnClicked(FKey ButtonPressed)
 {
     ASHPlayerController* LocalPC = Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController());
     if (IsValid(LocalPC) && LocalPC->IsLocalController() &&
-        LocalPC->TrySubmitParticipantSelectionForCard(this))
+        (LocalPC->TrySubmitParticipantSelectionForCard(this) ||
+            (ButtonPressed == EKeys::LeftMouseButton && LocalPC->IsCardDragBlockedByProtection(this))))
     {
         return;
     }

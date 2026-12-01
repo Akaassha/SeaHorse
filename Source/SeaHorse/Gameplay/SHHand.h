@@ -91,7 +91,7 @@ public:
 	ASHHand();
 
 	bool TraceProtectionBarrier(const FVector& Origin, const FVector& Direction, double& Distance) const;
-	void PlayProtectionBarrierReaction();
+	void PlayProtectionBarrierReaction(const FVector& ImpactPoint);
 	/** Local hover for this visual seat, resolved against actual card geometry. */
 	UFUNCTION(BlueprintPure, Category = "Cards|Interaction")
 	ASHCard* GetHoveredHandCard() const;

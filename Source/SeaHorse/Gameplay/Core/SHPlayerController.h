@@ -152,6 +152,7 @@ public:
 
 	/** Local drag preview used by hand layout components. Gameplay remains server authoritative. */
 	void BeginLocalCardDrag(ASHCard* Card);
+	bool IsCardDragBlockedByProtection(const ASHCard* Card) const;
 	void EndLocalCardDrag(ASHCard* Card);
 	ASHCard* GetLocallyDraggedCard() const { return LocallyDraggedCard; }
 	void UpdateLocalCardDropPreview(ASHCard* Card, int32 InsertIndex, bool bOwnHandReorder = false);

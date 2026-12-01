@@ -17,6 +17,7 @@
 #include "SeaHorse/Gameplay/Cards/Fragments/CardEffectFragment.h"
 #include "TimerManager.h"
 #include "InputKeyEventArgs.h"
+#include "GameFramework/PlayerInput.h"
 #include "EngineUtils.h"
 #include "Components/MeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -515,6 +516,23 @@ void ASHPlayerController::KeepDraggedCardAboveOtherCards()
 		return;
 	}
 
+	if (IsCardDragBlockedByProtection(LocallyDraggedCard))
+	{
+		if (PlayerInput)
+		{
+			PlayerInput->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+		}
+		EndLocalCardDrag(LocallyDraggedCard);
+		for (TActorIterator<ASHHand> Hand(GetWorld()); Hand; ++Hand)
+		{
+			if (auto* Layout = Hand->FindComponentByClass<USHHandCardsLayoutComponent>())
+			{
+				Layout->SetDraggedCard(nullptr);
+			}
+		}
+		return;
+	}
+
 	// NPC stack cards inherit the stack actor scale. Once a card is being
 	// dragged, present it at the same neutral scale used by a player's hand.
 	// The destination/source layout takes the scale back over after release.
@@ -605,9 +623,9 @@ bool ASHPlayerController::InputKey(const FInputKeyEventArgs& Params)
 					ClosestDistance = Distance;
 				}
 			}
-			if (HitHand)
+			if (HitHand && HitHand->GetRepresentedPlayerState() != GetPlayerState<ASHPlayerState>())
 			{
-				HitHand->PlayProtectionBarrierReaction();
+				HitHand->PlayProtectionBarrierReaction(Origin + Direction * ClosestDistance);
 			}
 		}
 	}
@@ -1708,9 +1726,18 @@ void ASHPlayerController::ServerCreatePair_Implementation(ASHCard* CardA, ASHCar
     }
 }
 
+bool ASHPlayerController::IsCardDragBlockedByProtection(const ASHCard* Card) const
+{
+	const ASHHand* SourceHand = IsValid(Card) ? Card->GetOwningHand() : nullptr;
+	const ASHPlayerState* DraggingPlayerState = GetPlayerState<ASHPlayerState>();
+	return IsValid(SourceHand) && Card->GetCardZone() == ECardZone::Hand &&
+		(!IsValid(DraggingPlayerState) || DraggingPlayerState->GetHand() != SourceHand) &&
+		SourceHand->IsProtectedFromCardEffects();
+}
+
 void ASHPlayerController::BeginLocalCardDrag(ASHCard* Card)
 {
-    if (!IsLocalController() || !IsValid(Card))
+    if (!IsLocalController() || !IsValid(Card) || IsCardDragBlockedByProtection(Card))
     {
         return;
     }
@@ -1737,7 +1764,7 @@ void ASHPlayerController::EndLocalCardDrag(ASHCard* Card)
     {
         ServerReorderOwnCard(Card, LastPreviewInsertIndex);
     }
-	else if (IsValid(Card))
+	else if (IsValid(Card) && !IsCardDragBlockedByProtection(Card))
 	{
 		ASHPlayerState* LocalPlayerState = GetPlayerState<ASHPlayerState>();
 		ASHHand* TargetLogicalHand = IsValid(LocalPlayerState) ? LocalPlayerState->GetHand() : nullptr;
@@ -1838,7 +1865,7 @@ void ASHPlayerController::ServerSetCardDropDecision_Implementation(
 {
 	PendingDropCard = nullptr;
 	PendingDropInsertIndex = INDEX_NONE;
-	if (!IsValid(Card))
+	if (!IsValid(Card) || IsCardDragBlockedByProtection(Card))
 	{
 		return;
 	}
@@ -1878,7 +1905,7 @@ void ASHPlayerController::ServerSetCardDropPreview_Implementation(ASHCard* Card,
 {
     ASHPlayerState* PS = GetPlayerState<ASHPlayerState>();
     ASHHand* TargetHand = IsValid(PS) ? PS->GetHand() : nullptr;
-    if (!IsValid(Card) || !IsValid(TargetHand) || Card->GetOwningHand() == TargetHand ||
+    if (!IsValid(Card) || IsCardDragBlockedByProtection(Card) || !IsValid(TargetHand) || Card->GetOwningHand() == TargetHand ||
         InsertIndex < 0 || InsertIndex > TargetHand->GetCardCount())
     {
         return;

@@ -277,11 +277,17 @@ void USHHandCardsLayoutComponent::RemoveCardFromLayout(ASHCard* Card)
 
 void USHHandCardsLayoutComponent::SetDraggedCard(ASHCard* Card)
 {
+	ASHPlayerController* PC = GetWorld() ? Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
+	const bool bLocalController = IsValid(PC) && PC->IsLocalController();
+	if (bLocalController && PC->IsCardDragBlockedByProtection(Card))
+	{
+		return;
+	}
+
 	ASHCard* PreviousCard = DraggedCard;
 	DraggedCard = Card;
 	if (IsValid(Card)) { SetSelectedCardIndex(INDEX_NONE); }
-	if (ASHPlayerController* PC = GetWorld() ? Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
-		IsValid(PC) && PC->IsLocalController())
+	if (bLocalController)
 	{
 		if (IsValid(Card))
 		{
