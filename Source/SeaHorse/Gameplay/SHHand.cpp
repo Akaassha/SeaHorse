@@ -14,6 +14,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "SeaHorse/Gameplay/Core/SHPlayerState.h"
 #include "SeaHorse/Gameplay/Player/SHPlayerRepresentation.h"
+#include "Gameplay/Presentation/SHIceProjectile.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Algo/RandomShuffle.h"
 #include "NiagaraFunctionLibrary.h"
@@ -545,6 +546,71 @@ void ASHHand::MulticastPlayActivationVFX_Implementation(
 		// One circle per pair, above its first card; NS_MagicCircle already contains the vertical offset.
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, CardA->GetActorLocation(),
 			FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::None, false);
+	}
+}
+
+namespace
+{
+	const TSoftClassPtr<ASHIceProjectile> GloriaProjectileAsset(FSoftObjectPath(
+		TEXT("/Game/SeaHorse/VFX/FrozenEffect/BP_IceProjectile.BP_IceProjectile_C")));
+	const FVector GloriaProjectileOffset(0, 0, 12);
+}
+
+float ASHHand::PlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand)
+{
+	const ASHGameState* State = GetWorld()->GetGameState<ASHGameState>();
+	if (!HasAuthority() || !IsValid(State) || !IsValid(SourceCard) || !IsValid(TargetHand))
+	{
+		return 0.0f;
+	}
+
+	ASHPlayerRepresentation* Target = TargetHand->GetPlayerPicker();
+	if (ASHPlayerController* LocalPC = Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController());
+		IsValid(LocalPC) && LocalPC->IsLocalController())
+	{
+		if (ASHHand* VisualHand = LocalPC->FindVisualHandForLogicalHand(TargetHand); IsValid(VisualHand))
+		{
+			Target = VisualHand->GetPlayerPicker();
+		}
+	}
+	if (!IsValid(Target)) { return 0.0f; }
+
+	const UClass* ProjectileClass = GloriaProjectileAsset.LoadSynchronous();
+	const ASHIceProjectile* Defaults = ProjectileClass ? ProjectileClass->GetDefaultObject<ASHIceProjectile>() : nullptr;
+	if (!Defaults) { return 0.0f; }
+
+	const FVector Start = SourceCard->GetActorLocation() + GloriaProjectileOffset;
+	const float FlightTime = FVector::Distance(Start, Target->GetActorLocation()) / Defaults->GetFlightSpeed();
+	MulticastPlayGloriaProjectile(SourceCard, TargetHand, State->GetServerWorldTimeSeconds() + FlightTime);
+	return FlightTime + 0.5f;
+}
+
+void ASHHand::MulticastPlayGloriaProjectile_Implementation(
+	ASHCard* SourceCard, ASHHand* TargetHand, float ServerImpactTime)
+{
+	if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() || !IsValid(SourceCard) || !IsValid(TargetHand))
+	{
+		return;
+	}
+
+	ASHPlayerController* LocalPC = Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController());
+	ASHHand* VisualHand = IsValid(LocalPC) && LocalPC->IsLocalController()
+		? LocalPC->FindVisualHandForLogicalHand(TargetHand) : nullptr;
+	if (!IsValid(VisualHand)) { VisualHand = TargetHand; }
+	ASHPlayerRepresentation* Target = IsValid(VisualHand) ? VisualHand->GetPlayerPicker() : nullptr;
+	if (!IsValid(Target)) { return; }
+
+	const ASHGameState* State = GetWorld()->GetGameState<ASHGameState>();
+	UClass* ProjectileClass = GloriaProjectileAsset.LoadSynchronous();
+	if (!ProjectileClass || !IsValid(State)) { return; }
+
+	const FVector Start = SourceCard->GetActorLocation() + GloriaProjectileOffset;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ASHIceProjectile* Projectile = GetWorld()->SpawnActor<ASHIceProjectile>(
+		ProjectileClass, Start, (Target->GetActorLocation() - Start).Rotation(), Params))
+	{
+		Projectile->Launch(Target, ServerImpactTime - State->GetServerWorldTimeSeconds());
 	}
 }
 

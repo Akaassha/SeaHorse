@@ -65,6 +65,20 @@ void USkipSelectedPlayerTurnEffectTask::ResolveAbility()
 	{
 		TurnComponent->ScheduleSkippedTurn(TargetPlayer);
 		SetEffectSuccessful();
+		ASHCard* SourceCard = GetCardA();
+		ASHHand* TargetHand = TargetPlayer->GetHand();
+		ASHHand* SourceHand = IsValid(SourceCard) ? SourceCard->GetOwningHand() : nullptr;
+		if (IsValid(SourceHand))
+		{
+			const float PresentationTime = SourceHand->PlayGloriaProjectile(SourceCard, TargetHand);
+			if (PresentationTime > 0.0f)
+			{
+				FTimerHandle Timer;
+				GetWorld()->GetTimerManager().SetTimer(Timer, this, &USkipSelectedPlayerTurnEffectTask::FinishEffect,
+					PresentationTime, false);
+				return;
+			}
+		}
 	}
 	FinishEffect();
 }

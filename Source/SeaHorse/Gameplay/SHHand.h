@@ -128,6 +128,11 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastPlayActivationVFX(ASHCard* CardA, ASHCard* CardB, UNiagaraSystem* System, float Duration);
 
+	float PlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand, float ServerImpactTime);
+
 	/** A new execution may replay its VFX; duplicate notifications within it remain suppressed. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastBeginPairEffectExecution(ASHCard* CardA, ASHCard* CardB);
