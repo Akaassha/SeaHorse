@@ -131,7 +131,10 @@ public:
 	float PlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand);
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand, float ServerImpactTime);
+	void MulticastPlayGloriaProjectile(ASHCard* SourceCard, float ServerImpactTime);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastFinishFrozenEffects();
 
 	/** A new execution may replay its VFX; duplicate notifications within it remain suppressed. */
 	UFUNCTION(NetMulticast, Reliable)
@@ -345,6 +348,17 @@ public:
 	FOnHandCardsChanged OnHandCardsChanged;
 
 private:
+	friend class ASHIceProjectile;
+	uint32 FrozenEffectGeneration = 0;
+	TArray<TWeakObjectPtr<AActor>> ActiveFrozenEffects;
+	TArray<TWeakObjectPtr<AActor>> FrozenEffectsWaitingForTurnBanner;
+	TWeakObjectPtr<class UUserWidget> FrozenEffectTurnHUD;
+	TWeakObjectPtr<class UWidgetAnimation> FrozenEffectTurnAnimation;
+	FTimerHandle FrozenEffectTurnTimer;
+
+	UFUNCTION()
+	void FinishFrozenEffectsAfterTurnBanner();
+
 	void SendPairPresentationToPlayerControllers(ASHCard* CardA, ASHCard* CardB,
 		bool bEffectActivation) const;
 	void RefreshPlayerPicker();

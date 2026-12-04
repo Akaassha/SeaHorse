@@ -4,6 +4,7 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
 #include "Gameplay/Player/SHPlayerRepresentation.h"
+#include "Gameplay/SHHand.h"
 
 ASHIceProjectile::ASHIceProjectile()
 {
@@ -12,7 +13,7 @@ ASHIceProjectile::ASHIceProjectile()
 	SetActorEnableCollision(false);
 }
 
-void ASHIceProjectile::Launch(ASHPlayerRepresentation* InTarget, float FlightTime)
+void ASHIceProjectile::Launch(ASHPlayerRepresentation* InTarget, ASHHand* InTargetHand, float FlightTime)
 {
 	if (UProjectileMovementComponent* Movement = FindComponentByClass<UProjectileMovementComponent>())
 	{
@@ -31,6 +32,8 @@ void ASHIceProjectile::Launch(ASHPlayerRepresentation* InTarget, float FlightTim
 	}
 
 	Target = InTarget;
+	TargetHand = InTargetHand;
+	FrozenEffectGeneration = InTargetHand->FrozenEffectGeneration;
 	RemainingFlightTime = FMath::Max(FlightTime, 0.0f);
 	SetActorTickEnabled(true);
 	SetLifeSpan(RemainingFlightTime + 1.0f);
@@ -63,14 +66,22 @@ void ASHIceProjectile::Tick(float DeltaSeconds)
 		}
 		SuspendedCollections.Reset();
 
-		static const TSoftClassPtr<AActor> FrozenEffectAsset(FSoftObjectPath(
-			TEXT("/Game/SeaHorse/VFX/FrozenEffect/BP_FrozenEffect.BP_FrozenEffect_C")));
-		if (UClass* FrozenEffectClass = FrozenEffectAsset.LoadSynchronous())
+		ASHHand* Hand = TargetHand.Get();
+		if (Hand && Hand->FrozenEffectGeneration == FrozenEffectGeneration)
 		{
-			FActorSpawnParameters SpawnParams;
-			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			const FVector EffectLocation = Destination + FVector(0.0, 0.0, FrozenEffectZOffset);
-			GetWorld()->SpawnActor<AActor>(FrozenEffectClass, EffectLocation, HitPlayer->GetActorRotation(), SpawnParams);
+			static const TSoftClassPtr<AActor> FrozenEffectAsset(FSoftObjectPath(
+				TEXT("/Game/SeaHorse/VFX/FrozenEffect/BP_FrozenEffect.BP_FrozenEffect_C")));
+			if (UClass* FrozenEffectClass = FrozenEffectAsset.LoadSynchronous())
+			{
+				FActorSpawnParameters SpawnParams;
+				SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				const FVector EffectLocation = Destination + FVector(0.0, 0.0, FrozenEffectZOffset);
+				if (AActor* Effect = GetWorld()->SpawnActor<AActor>(
+					FrozenEffectClass, EffectLocation, HitPlayer->GetActorRotation(), SpawnParams))
+				{
+					Hand->ActiveFrozenEffects.Add(Effect);
+				}
+			}
 		}
 
 		OnVisualHit(HitPlayer, Destination);

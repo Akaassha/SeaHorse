@@ -15,6 +15,10 @@
 #include "SeaHorse/Gameplay/Core/SHPlayerState.h"
 #include "SeaHorse/Gameplay/Player/SHPlayerRepresentation.h"
 #include "Gameplay/Presentation/SHIceProjectile.h"
+#include "Animation/WidgetAnimation.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetBlueprintGeneratedClass.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Algo/RandomShuffle.h"
 #include "NiagaraFunctionLibrary.h"
@@ -581,22 +585,22 @@ float ASHHand::PlayGloriaProjectile(ASHCard* SourceCard, ASHHand* TargetHand)
 
 	const FVector Start = SourceCard->GetActorLocation() + GloriaProjectileOffset;
 	const float FlightTime = FVector::Distance(Start, Target->GetActorLocation()) / Defaults->GetFlightSpeed();
-	MulticastPlayGloriaProjectile(SourceCard, TargetHand, State->GetServerWorldTimeSeconds() + FlightTime);
+	TargetHand->MulticastPlayGloriaProjectile(SourceCard, State->GetServerWorldTimeSeconds() + FlightTime);
 	return FlightTime + 0.5f;
 }
 
 void ASHHand::MulticastPlayGloriaProjectile_Implementation(
-	ASHCard* SourceCard, ASHHand* TargetHand, float ServerImpactTime)
+	ASHCard* SourceCard, float ServerImpactTime)
 {
-	if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() || !IsValid(SourceCard) || !IsValid(TargetHand))
+	if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() || !IsValid(SourceCard))
 	{
 		return;
 	}
 
 	ASHPlayerController* LocalPC = Cast<ASHPlayerController>(GetWorld()->GetFirstPlayerController());
 	ASHHand* VisualHand = IsValid(LocalPC) && LocalPC->IsLocalController()
-		? LocalPC->FindVisualHandForLogicalHand(TargetHand) : nullptr;
-	if (!IsValid(VisualHand)) { VisualHand = TargetHand; }
+		? LocalPC->FindVisualHandForLogicalHand(this) : nullptr;
+	if (!IsValid(VisualHand)) { VisualHand = this; }
 	ASHPlayerRepresentation* Target = IsValid(VisualHand) ? VisualHand->GetPlayerPicker() : nullptr;
 	if (!IsValid(Target)) { return; }
 
@@ -610,7 +614,79 @@ void ASHHand::MulticastPlayGloriaProjectile_Implementation(
 	if (ASHIceProjectile* Projectile = GetWorld()->SpawnActor<ASHIceProjectile>(
 		ProjectileClass, Start, (Target->GetActorLocation() - Start).Rotation(), Params))
 	{
-		Projectile->Launch(Target, ServerImpactTime - State->GetServerWorldTimeSeconds());
+		Projectile->Launch(Target, this, ServerImpactTime - State->GetServerWorldTimeSeconds());
+	}
+}
+
+void ASHHand::MulticastFinishFrozenEffects_Implementation()
+{
+	++FrozenEffectGeneration;
+	ActiveFrozenEffects.RemoveAll([](const TWeakObjectPtr<AActor>& Effect) { return !Effect.IsValid(); });
+	if (ActiveFrozenEffects.IsEmpty()) { return; }
+
+	FinishFrozenEffectsAfterTurnBanner();
+	FrozenEffectsWaitingForTurnBanner = MoveTemp(ActiveFrozenEffects);
+
+	TArray<UUserWidget*> Widgets;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, Widgets, UUserWidget::StaticClass(), false);
+	for (UUserWidget* Widget : Widgets)
+	{
+		const UWidgetBlueprintGeneratedClass* WidgetClass = Cast<UWidgetBlueprintGeneratedClass>(Widget->GetClass());
+		if (!WidgetClass || WidgetClass->GetFName() != TEXT("WBP_HUD_C") || !Widget->IsInViewport()) { continue; }
+
+		for (UWidgetAnimation* Animation : WidgetClass->Animations)
+		{
+			if (!IsValid(Animation) || Animation->GetFName() != TEXT("YourTurn_INST")) { continue; }
+
+			float Delay = Animation->GetEndTime() - Animation->GetStartTime();
+			const ASHPlayerController* PC = Widget->GetOwningPlayer<ASHPlayerController>();
+			const ASHPlayerState* Player = IsValid(PC) ? PC->GetPlayerState<ASHPlayerState>() : nullptr;
+			if (IsValid(Player) && Player->GetHand() == this)
+			{
+				FrozenEffectTurnHUD = Widget;
+				FrozenEffectTurnAnimation = Animation;
+				FWidgetAnimationDynamicEvent OnFinished;
+				OnFinished.BindDynamic(this, &ThisClass::FinishFrozenEffectsAfterTurnBanner);
+				Widget->BindToAnimationFinished(Animation, OnFinished);
+				// Allow for the turn notification arriving after this multicast.
+				Delay += 1.0f;
+			}
+			GetWorldTimerManager().SetTimer(FrozenEffectTurnTimer, this,
+				&ThisClass::FinishFrozenEffectsAfterTurnBanner, FMath::Max(Delay, KINDA_SMALL_NUMBER), false);
+			return;
+		}
+	}
+
+	FinishFrozenEffectsAfterTurnBanner();
+}
+
+void ASHHand::FinishFrozenEffectsAfterTurnBanner()
+{
+	GetWorldTimerManager().ClearTimer(FrozenEffectTurnTimer);
+	if (UUserWidget* Widget = FrozenEffectTurnHUD.Get())
+	{
+		if (UWidgetAnimation* Animation = FrozenEffectTurnAnimation.Get())
+		{
+			FWidgetAnimationDynamicEvent OnFinished;
+			OnFinished.BindDynamic(this, &ThisClass::FinishFrozenEffectsAfterTurnBanner);
+			Widget->UnbindFromAnimationFinished(Animation, OnFinished);
+		}
+	}
+	FrozenEffectTurnHUD.Reset();
+	FrozenEffectTurnAnimation.Reset();
+
+	const TArray<TWeakObjectPtr<AActor>> Effects = MoveTemp(FrozenEffectsWaitingForTurnBanner);
+	// BP_FrozenEffect exposes this parameterless custom event.
+	static const FName FinishEventName(TEXT("FinnishEffect"));
+	for (const TWeakObjectPtr<AActor>& Effect : Effects)
+	{
+		if (AActor* Actor = Effect.Get())
+		{
+			if (UFunction* FinishEvent = Actor->FindFunction(FinishEventName); FinishEvent && FinishEvent->ParmsSize == 0)
+			{
+				Actor->ProcessEvent(FinishEvent, nullptr);
+			}
+		}
 	}
 }
 

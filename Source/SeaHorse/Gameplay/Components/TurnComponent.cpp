@@ -538,6 +538,10 @@ void UTurnComponent::EndTurn()
 	}
 	NextPlayer->SetProtectedFromCardEffects(false);
 	InitializeTurns(NextPlayer);
+	if (ASHHand* Hand = NextPlayer->GetHand(); IsValid(Hand))
+	{
+		Hand->MulticastFinishFrozenEffects();
+	}
 }
 
 void UTurnComponent::RegisterPendingPairSettlement(ASHCard* CardA, ASHCard* CardB)

@@ -5,6 +5,7 @@
 #include "SHIceProjectile.generated.h"
 
 class ASHPlayerRepresentation;
+class ASHHand;
 class UGeometryCollectionComponent;
 
 /** Cosmetic projectile simulated locally against the displayed board. */
@@ -15,7 +16,7 @@ class SEAHORSE_API ASHIceProjectile : public AActor
 
 public:
 	ASHIceProjectile();
-	void Launch(ASHPlayerRepresentation* InTarget, float FlightTime);
+	void Launch(ASHPlayerRepresentation* InTarget, ASHHand* InTargetHand, float FlightTime);
 	float GetFlightSpeed() const { return FMath::Max(FlightSpeed, 1.0f); }
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -37,6 +38,8 @@ protected:
 
 private:
 	TWeakObjectPtr<ASHPlayerRepresentation> Target;
+	TWeakObjectPtr<ASHHand> TargetHand;
+	uint32 FrozenEffectGeneration = 0;
 	TArray<TWeakObjectPtr<UGeometryCollectionComponent>> SuspendedCollections;
 	float RemainingFlightTime = 0.0f;
 };
