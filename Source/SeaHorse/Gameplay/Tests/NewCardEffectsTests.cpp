@@ -23,6 +23,7 @@
 #include "Gameplay/Presentation/CardReactionPrompt.h"
 #include "Gameplay/Presentation/CardSelectionPrompt.h"
 #include "Gameplay/SHHand.h"
+#include "Gameplay/Player/SHPlayerRepresentation.h"
 #if WITH_EDITOR
 #include "WidgetBlueprint.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
@@ -345,7 +346,7 @@ bool FSHExpansionEffectsTest::RunTest(const FString& Parameters)
 	UClass* Dead = Load(TEXT("Card_GniewDeadHerald"));
 	if (!TestNotNull(TEXT("Kurt BP exists"), Kurt) || !TestNotNull(TEXT("Wu BP exists"), Wu) || !TestNotNull(TEXT("Ratfolk BP exists"), Rats) || !Silent || !Dead) { return false; }
 	for (bool NPC : {false, true})
-	for (int32 Count : {1, 3})
+	for (int32 Count : {1, 2, 3})
 	{
 		FSHNewEffectsWorld T;
 		ASHPlayerState* Player = T.Players[0];
@@ -357,24 +358,28 @@ bool FSHExpansionEffectsTest::RunTest(const FString& Parameters)
 		ASHCard* Effect = T.Pair(Hand, Kurt);
 		T.Mode->RequestStoredPairActivation(Player, Effect);
 		TestTrue(TEXT("Kurt starts with hand-card selection"), T.Mode->PendingHandCardSelections.Contains(Player));
-		T.Mode->SubmitHandCardsSelection(Player, {});
-		T.Mode->SubmitHandCardsSelection(Player, {Offered[0], Offered[0]});
-		TestTrue(TEXT("Empty and duplicate offers rejected"), T.Mode->PendingHandCardSelections.Contains(Player));
-		if (Count == 3)
+		ASHPlayerController* PC = CastChecked<ASHPlayerController>(Player->GetOwner());
+		AActor* RecipientTarget = Recipient->GetTopCard();
+		if (!NPC)
 		{
-			ASHPlayerController* PC = CastChecked<ASHPlayerController>(Player->GetOwner());
-			PC->TryHandleEffectSelectionClick(Offered[0]);
-			PC->TryHandleEffectSelectionClick(Offered[1]);
-			TestTrue(TEXT("Two cards still allow changing the offer"), T.Mode->PendingHandCardSelections.Contains(Player));
-			PC->TryHandleEffectSelectionClick(Offered[0]);
-			TestEqual(TEXT("Clicking selected card deselects it"), PC->LocallySelectedEffectCards.Num(), 1);
-			PC->TryHandleEffectSelectionClick(Offered[0]);
-			PC->TryHandleEffectSelectionClick(Offered[2]);
-			TestFalse(TEXT("Third card automatically confirms without Enter"), T.Mode->PendingHandCardSelections.Contains(Player));
+			Recipient->SetRepresentedPlayerState(T.Players[1]);
+			ASHPlayerRepresentation* Picker = T.World->SpawnActor<ASHPlayerRepresentation>();
+			Picker->BindToHand(Recipient);
+			RecipientTarget = Picker;
 		}
-		else { T.Mode->SubmitHandCardsSelection(Player, Offered); }
-		TestTrue(TEXT("Kurt then selects a recipient"), T.Mode->PendingParticipantSelections.Contains(Player));
-		T.Mode->SubmitParticipantSelection(Player, Recipient);
+		PC->TryHandleEffectSelectionClick(RecipientTarget);
+		T.Mode->SubmitHandCardsSelection(Player, {}, Recipient);
+		T.Mode->SubmitHandCardsSelection(Player, {Offered[0], Offered[0]}, Recipient);
+		T.Mode->SubmitHandCardsSelection(Player, {Offered[0]}, Hand);
+		TestTrue(TEXT("Empty, duplicate and self-targeted offers are rejected"), T.Mode->PendingHandCardSelections.Contains(Player));
+		for (ASHCard* Card : Offered) { PC->TryHandleEffectSelectionClick(Card); }
+		TestTrue(TEXT("Even three cards wait for the recipient click"), T.Mode->PendingHandCardSelections.Contains(Player));
+		PC->TryHandleEffectSelectionClick(Offered[0]);
+		TestEqual(TEXT("Clicking a selected card deselects it"), PC->LocallySelectedEffectCards.Num(), Count - 1);
+		PC->TryHandleEffectSelectionClick(Offered[0]);
+		PC->TryHandleEffectSelectionClick(RecipientTarget);
+		TestFalse(TEXT("Recipient click completes the offer without a separate selection step"),
+			T.Mode->PendingHandCardSelections.Contains(Player) || T.Mode->PendingParticipantSelections.Contains(Player));
 		TestEqual(TEXT("Offer waits for presentation"), Hand->GetCardCount(), Count);
 		T.Advance();
 		TestEqual(TEXT("All offered cards transferred before drawing"), Hand->GetCardCount(), 0);
@@ -2072,7 +2077,7 @@ bool FSHCardSelectionWidgetTest::RunTest(const FString& Parameters)
 		}
 	}
 	Fragment->SelectionWidgetClass = nullptr;
-	PC->ClientRequestHandCardsSelection_Implementation(Cards, 1, 3, nullptr);
+	PC->ClientRequestHandCardsSelection_Implementation(Cards, 1, 3, nullptr, {});
 	TestNull(TEXT("No configured UI means no fallback overlay"), PC->SelectionPromptWidget.Get());
 	PC->ClearLocalEffectSelectionState();
 	Context.GameViewport = nullptr;

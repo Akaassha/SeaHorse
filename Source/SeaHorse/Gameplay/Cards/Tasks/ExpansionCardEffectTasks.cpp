@@ -10,10 +10,15 @@
 void UExchangeHandCardsEffectTask::StartEffect_Implementation()
 {
 	ASHHand* Hand = GetActivatingPlayer()->GetHand();
-	if (!GetTypedOuter<ASHGameMode>()->RequestHandCardsSelection(this, GetActivatingPlayer(), Hand, Hand->GetCards(), 1, 3)) { FinishEffect(); }
+	const TArray<ASHHand*> Candidates = GetRecipientCandidates();
+	if (Candidates.IsEmpty() || !GetTypedOuter<ASHGameMode>()->RequestHandCardsSelection(
+		this, GetActivatingPlayer(), Hand, Hand->GetCards(), 1, 3, false, Candidates))
+	{
+		FinishEffect();
+	}
 }
 
-void UExchangeHandCardsEffectTask::HandleHandCardsSelected(const TArray<ASHCard*>& Cards)
+void UExchangeHandCardsEffectTask::HandleHandCardsSelected(const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant)
 {
 	ASHHand* Hand = GetActivatingPlayer()->GetHand();
 	if (bTransferred)
@@ -28,13 +33,25 @@ void UExchangeHandCardsEffectTask::HandleHandCardsSelected(const TArray<ASHCard*
 	}
 	OfferedCards.Reset();
 	for (ASHCard* Card : Cards) { OfferedCards.Add(Card); }
+	if (SelectedParticipant)
+	{
+		HandleParticipantSelected(SelectedParticipant);
+		return;
+	}
+	const TArray<ASHHand*> Candidates = GetRecipientCandidates();
+	if (Candidates.IsEmpty()) { FinishEffect(); return; }
+	RequestParticipantSelection(Candidates, EPlayerSelectionPurpose::CardTransferRecipient);
+}
+
+TArray<ASHHand*> UExchangeHandCardsEffectTask::GetRecipientCandidates() const
+{
+	const ASHHand* Hand = GetActivatingPlayer()->GetHand();
 	TArray<ASHHand*> Candidates;
 	for (ASHHand* Other : GetWorld()->GetGameState<ASHGameState>()->GetParticipantHands())
 	{
 		if (IsValid(Other) && Other != Hand && !Other->IsProtectedFromCardEffects()) { Candidates.Add(Other); }
 	}
-	if (Candidates.IsEmpty()) { FinishEffect(); return; }
-	RequestParticipantSelection(Candidates, EPlayerSelectionPurpose::CardTransferRecipient);
+	return Candidates;
 }
 
 void UExchangeHandCardsEffectTask::HandleParticipantSelected(ASHHand* Hand)

@@ -219,13 +219,13 @@ public:
 	void ServerSubmitHandCardSelection(ASHCard* Card);
 	UFUNCTION(Client, Reliable)
 	void ClientRequestHandCardsSelection(const TArray<ASHCard*>& Cards, int32 Min, int32 Max,
-		TSubclassOf<class UCardSelectionPrompt> WidgetClass);
+		TSubclassOf<class UCardSelectionPrompt> WidgetClass, const TArray<ASHHand*>& ParticipantCandidates);
 	/** Wait for the hand's shuffled order to replicate and finish moving before enabling draws. */
 	UFUNCTION(Client, Reliable)
 	void ClientRequestHandCardsSelectionAfterShuffle(ASHHand* SourceHand, const TArray<ASHCard*>& ShuffledOrder,
 		const TArray<ASHCard*>& Candidates, int32 Min, int32 Max, TSubclassOf<class UCardSelectionPrompt> WidgetClass);
 	UFUNCTION(Server, Reliable)
-	void ServerSubmitHandCardsSelection(const TArray<ASHCard*>& Cards);
+	void ServerSubmitHandCardsSelection(const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant);
 
 	UFUNCTION(Client, Reliable)
 	void ClientShowCardEffectMessage(const FText& Message);
@@ -388,6 +388,7 @@ private:
 	TMap<TWeakObjectPtr<UMeshComponent>, FEffectOutlineMeshState> EffectOutlineMeshes;
 	void ClearLocalPlayerSelection();
 	void ClearLocalEffectSelectionState();
+	void SetLocalParticipantSelectionCandidates(const TArray<ASHHand*>& Candidates);
 	ASHHand* FindVisualHandForPlayer(const ASHPlayerState* PlayerState) const;
 	ASHHand* FindNearestDropHand(const ASHCard* DraggedCard) const;
 	void ReconcileRotatedHandsPresentation();
@@ -427,7 +428,7 @@ private:
 	TSubclassOf<UCardSelectionPrompt> SelectionPromptClass;
 	int32 LocalCardSelectionSerial = 0;
 	void RefreshSelectionPrompt();
-	void ConfirmEffectCardSelection();
+	void ConfirmEffectCardSelection(ASHHand* SelectedParticipant = nullptr);
 	void ToggleEffectCardSelection(ASHCard* Card);
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ASHHand>> LocalGuidedDrawHands;

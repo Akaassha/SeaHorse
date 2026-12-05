@@ -1093,7 +1093,8 @@ bool ASHGameMode::RequestHandCardSelection(UCardEffectTask* Task, ASHPlayerState
 	return RequestHandCardsSelection(Task, Player, IsValid(Player) ? Player->GetHand() : nullptr, Cards, 1, 1);
 }
 
-bool ASHGameMode::RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerState* Player, ASHHand* Source, const TArray<ASHCard*>& Cards, int32 Min, int32 Max, bool bWaitForShuffledHand)
+bool ASHGameMode::RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerState* Player, ASHHand* Source, const TArray<ASHCard*>& Cards, int32 Min, int32 Max, bool bWaitForShuffledHand,
+	const TArray<ASHHand*>& ParticipantCandidates)
 {
 	if (!HasAuthority() || !IsValid(Task) || !ActiveEffectTasks.Contains(Task) || !IsValid(Player) || !IsValid(Source) ||
 		Min < 1 || Max < Min || Max > 3 || IsWaitingForPlayerSelection()) { return false; }
@@ -1104,6 +1105,7 @@ bool ASHGameMode::RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerStat
 	Pending.SourceHand = Source;
 	Pending.MinCards = Min;
 	Pending.MaxCards = Max;
+	for (ASHHand* Candidate : ParticipantCandidates) { Pending.ParticipantCandidates.Add(Candidate); }
 	TArray<ASHCard*> Candidates;
 	for (ASHCard* Card : Cards)
 	{
@@ -1123,7 +1125,7 @@ bool ASHGameMode::RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerStat
 		PC->ClientRequestHandCardsSelectionAfterShuffle(Source, Source->GetCards(), Candidates, Min, Max,
 			Fragment ? Fragment->SelectionWidgetClass : nullptr);
 	}
-	else { PC->ClientRequestHandCardsSelection(Candidates, Min, Max, Fragment ? Fragment->SelectionWidgetClass : nullptr); }
+	else { PC->ClientRequestHandCardsSelection(Candidates, Min, Max, Fragment ? Fragment->SelectionWidgetClass : nullptr, ParticipantCandidates); }
 	return true;
 }
 bool ASHGameMode::HasOtherActiveEffects(const UCardEffectTask* Except) const
@@ -1245,10 +1247,14 @@ void ASHGameMode::SubmitHandCardSelection(ASHPlayerState* Player, ASHCard* Card)
 	SubmitHandCardsSelection(Player, {Card});
 }
 
-void ASHGameMode::SubmitHandCardsSelection(ASHPlayerState* Player, const TArray<ASHCard*>& Cards)
+void ASHGameMode::SubmitHandCardsSelection(ASHPlayerState* Player, const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant)
 {
 	FPendingPairSelection* Pending = PendingHandCardSelections.Find(Player);
 	if (!HasAuthority() || !Pending || !IsValid(Pending->SourceHand) || Cards.Num() < Pending->MinCards || Cards.Num() > Pending->MaxCards) { return; }
+	if (SelectedParticipant &&
+		(!IsValid(SelectedParticipant) || SelectedParticipant->IsProtectedFromCardEffects() ||
+			!Pending->ParticipantCandidates.Contains(SelectedParticipant) ||
+			!GetGameState<ASHGameState>()->GetParticipantHands().Contains(SelectedParticipant))) { return; }
 	TSet<ASHCard*> Unique;
 	for (ASHCard* Card : Cards)
 	{
@@ -1258,7 +1264,7 @@ void ASHGameMode::SubmitHandCardsSelection(ASHPlayerState* Player, const TArray<
 	}
 	UCardEffectTask* Task = Pending->Task;
 	PendingHandCardSelections.Remove(Player);
-	if (IsValid(Task) && ActiveEffectTasks.Contains(Task)) { Task->HandleHandCardsSelected(Cards); }
+	if (IsValid(Task) && ActiveEffectTasks.Contains(Task)) { Task->HandleHandCardsSelected(Cards, SelectedParticipant); }
 	FinishSelectionStep(Task, Player);
 }
 void ASHGameMode::RequestParticipantSelection(

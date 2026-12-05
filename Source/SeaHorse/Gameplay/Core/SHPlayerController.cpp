@@ -314,13 +314,13 @@ void ASHPlayerController::RefreshSelectionPrompt()
 	if (SelectionPromptWidget) { SelectionPromptWidget->OnSelectionChanged(); }
 }
 
-void ASHPlayerController::ConfirmEffectCardSelection()
+void ASHPlayerController::ConfirmEffectCardSelection(ASHHand* SelectedParticipant)
 {
 	if (LocalHandCardSelectionCandidates.IsEmpty() || LocallySelectedEffectCards.Num() < LocalSelectionMin ||
 		LocallySelectedEffectCards.Num() > LocalSelectionMax) { return; }
 	TArray<ASHCard*> Cards;
 	for (ASHCard* Card : LocallySelectedEffectCards) { Cards.Add(Card); }
-	ServerSubmitHandCardsSelection(Cards);
+	ServerSubmitHandCardsSelection(Cards, SelectedParticipant);
 }
 
 void ASHPlayerController::ToggleEffectCardSelection(ASHCard* Card)
@@ -332,7 +332,8 @@ void ASHPlayerController::ToggleEffectCardSelection(ASHCard* Card)
 	const int32 Serial = LocalCardSelectionSerial;
 	RefreshSelectionPrompt();
 	// A Blueprint callback may confirm synchronously and open another selection step.
-	if (Serial == LocalCardSelectionSerial && LocallySelectedEffectCards.Num() == LocalSelectionMax)
+	if (Serial == LocalCardSelectionSerial && LocalParticipantSelectionCandidates.IsEmpty() &&
+		LocallySelectedEffectCards.Num() == LocalSelectionMax)
 	{
 		ConfirmEffectCardSelection();
 	}
@@ -707,6 +708,14 @@ bool ASHPlayerController::TryHandleEffectSelectionClick(AActor* HitActor)
 		if (ASHCard* Card = Cast<ASHCard>(HitActor); LocalHandCardSelectionCandidates.Contains(Card))
 		{
 			ToggleEffectCardSelection(Card);
+		}
+		else if (const ASHPlayerRepresentation* Picker = Cast<ASHPlayerRepresentation>(HitActor))
+		{
+			TrySubmitParticipantSelectionForHand(Picker->GetRepresentedHand());
+		}
+		else
+		{
+			TrySubmitParticipantSelectionForCard(Cast<ASHCard>(HitActor));
 		}
 		return true;
 	}
@@ -1226,6 +1235,16 @@ void ASHPlayerController::ClientRequestParticipantSelection_Implementation(
     EPlayerSelectionPurpose Purpose)
 {
     ClearLocalEffectSelectionState();
+    SetLocalParticipantSelectionCandidates(Candidates);
+
+    UE_LOG(LogTemp, Warning,
+        TEXT("[SH_PARTICIPANT_SELECTION][CLIENT_REQUEST] Controller=%s Purpose=%s CandidateCount=%d"),
+        *GetNameSafe(this), *UEnum::GetValueAsString(Purpose),
+        LocalParticipantSelectionCandidates.Num());
+}
+
+void ASHPlayerController::SetLocalParticipantSelectionCandidates(const TArray<ASHHand*>& Candidates)
+{
     LocalParticipantSelectionCandidates.Reset();
     for (ASHHand* Candidate : Candidates)
     {
@@ -1247,11 +1266,6 @@ void ASHPlayerController::ClientRequestParticipantSelection_Implementation(
             }
         }
     }
-
-    UE_LOG(LogTemp, Warning,
-        TEXT("[SH_PARTICIPANT_SELECTION][CLIENT_REQUEST] Controller=%s Purpose=%s CandidateCount=%d"),
-        *GetNameSafe(this), *UEnum::GetValueAsString(Purpose),
-        LocalParticipantSelectionCandidates.Num());
 }
 
 bool ASHPlayerController::TrySubmitParticipantSelectionForCard(const ASHCard* Card)
@@ -1278,6 +1292,11 @@ bool ASHPlayerController::TrySubmitParticipantSelectionForHand(ASHHand* Selected
     // Consume invalid targets as well; the authoritative candidate list determines eligibility.
     if (IsValid(SelectedHand) && LocalParticipantSelectionCandidates.Contains(SelectedHand))
     {
+        if (!LocalHandCardSelectionCandidates.IsEmpty())
+        {
+            ConfirmEffectCardSelection(SelectedHand);
+            return true;
+        }
         LocalParticipantSelectionCandidates.Reset();
         ClearLocalPlayerSelection();
         bAwaitingPlayerSelectionResponse = true;
@@ -1313,10 +1332,11 @@ void ASHPlayerController::ClientRequestActivationPairSelection_Implementation(
 
 void ASHPlayerController::ClientRequestHandCardSelection_Implementation(const TArray<ASHCard*>& Cards)
 {
-	ClientRequestHandCardsSelection_Implementation(Cards, 1, 1, nullptr);
+	ClientRequestHandCardsSelection_Implementation(Cards, 1, 1, nullptr, {});
 }
 
-void ASHPlayerController::ClientRequestHandCardsSelection_Implementation(const TArray<ASHCard*>& Cards, int32 Min, int32 Max, TSubclassOf<UCardSelectionPrompt> WidgetClass)
+void ASHPlayerController::ClientRequestHandCardsSelection_Implementation(const TArray<ASHCard*>& Cards, int32 Min, int32 Max,
+	TSubclassOf<UCardSelectionPrompt> WidgetClass, const TArray<ASHHand*>& ParticipantCandidates)
 {
 	ClearLocalEffectSelectionState();
 	LocalSelectionMin = Min;
@@ -1326,12 +1346,13 @@ void ASHPlayerController::ClientRequestHandCardsSelection_Implementation(const T
 	{
 		if (IsValid(Card)) { LocalHandCardSelectionCandidates.AddUnique(Card); }
 	}
+	if (!ParticipantCandidates.IsEmpty()) { SetLocalParticipantSelectionCandidates(ParticipantCandidates); }
 	RefreshSelectionPrompt();
 }
 
-void ASHPlayerController::ServerSubmitHandCardsSelection_Implementation(const TArray<ASHCard*>& Cards)
+void ASHPlayerController::ServerSubmitHandCardsSelection_Implementation(const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant)
 {
-	if (ASHGameMode* Mode = GetWorld()->GetAuthGameMode<ASHGameMode>()) { Mode->SubmitHandCardsSelection(GetPlayerState<ASHPlayerState>(), Cards); }
+	if (ASHGameMode* Mode = GetWorld()->GetAuthGameMode<ASHGameMode>()) { Mode->SubmitHandCardsSelection(GetPlayerState<ASHPlayerState>(), Cards, SelectedParticipant); }
 }
 
 void ASHPlayerController::ServerSubmitHandCardSelection_Implementation(ASHCard* Card)

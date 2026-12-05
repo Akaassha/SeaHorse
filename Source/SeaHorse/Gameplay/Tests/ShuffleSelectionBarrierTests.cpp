@@ -45,7 +45,7 @@ bool FSHShuffleSelectionBarrierTest::RunTest(const FString& Parameters)
 
 		PC->ClientRequestHandCardsSelectionAfterShuffle_Implementation(Source, Original, Original, 1, 1, nullptr);
 		PC->ClearLocalEffectSelectionState();
-		PC->ClientRequestHandCardsSelection_Implementation({Shuffled[0]}, 1, 1, nullptr);
+		PC->ClientRequestHandCardsSelection_Implementation({Shuffled[0]}, 1, 1, nullptr, {});
 		PC->PollShuffledHandSelection();
 		TestEqual(TEXT("An abandoned shuffle cannot overwrite a newer selection"), PC->LocalHandCardSelectionCandidates.Num(), 1);
 		TestEqual(TEXT("Newer selection survives cancellation of the earlier wait"), PC->LocalHandCardSelectionCandidates[0].Get(), Shuffled[0]);

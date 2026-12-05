@@ -80,8 +80,9 @@ public:
 	bool SubmitActivationPairSelection(ASHPlayerState* SelectingPlayer, ASHCard* SelectedCard);
 	bool RequestHandCardSelection(UCardEffectTask* Task, ASHPlayerState* SelectingPlayer, const TArray<ASHCard*>& Cards);
 	void SubmitHandCardSelection(ASHPlayerState* SelectingPlayer, ASHCard* Card);
-	bool RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerState* Player, ASHHand* Source, const TArray<ASHCard*>& Cards, int32 Min, int32 Max, bool bWaitForShuffledHand = false);
-	void SubmitHandCardsSelection(ASHPlayerState* Player, const TArray<ASHCard*>& Cards);
+	bool RequestHandCardsSelection(UCardEffectTask* Task, ASHPlayerState* Player, ASHHand* Source, const TArray<ASHCard*>& Cards, int32 Min, int32 Max, bool bWaitForShuffledHand = false,
+		const TArray<ASHHand*>& ParticipantCandidates = {});
+	void SubmitHandCardsSelection(ASHPlayerState* Player, const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant = nullptr);
 	bool IsWaitingForPlayerSelection() const
 	{
 		return bReactionWindowOpen || HasActiveHandReveal() || !PendingPlayerSelections.IsEmpty() || !PendingParticipantSelections.IsEmpty() ||
@@ -289,6 +290,7 @@ private:
 		TObjectPtr<UCardEffectTask> Task;
 		TArray<TObjectPtr<ASHCard>> CandidateCards;
 		TObjectPtr<ASHHand> SourceHand;
+		TArray<TObjectPtr<ASHHand>> ParticipantCandidates;
 		int32 MinCards = 1;
 		int32 MaxCards = 1;
 	};

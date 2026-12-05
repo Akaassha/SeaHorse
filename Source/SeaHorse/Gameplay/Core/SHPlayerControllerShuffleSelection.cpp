@@ -61,5 +61,5 @@ void ASHPlayerController::PollShuffledHandSelection()
 	for (ASHCard* Card : WaitingForShuffleCandidates) { Candidates.Add(Card); }
 	const int32 Min = WaitingForShuffleMin, Max = WaitingForShuffleMax;
 	const TSubclassOf<UCardSelectionPrompt> Widget = WaitingForShuffleWidget;
-	ClientRequestHandCardsSelection_Implementation(Candidates, Min, Max, Widget);
+	ClientRequestHandCardsSelection_Implementation(Candidates, Min, Max, Widget, {});
 }

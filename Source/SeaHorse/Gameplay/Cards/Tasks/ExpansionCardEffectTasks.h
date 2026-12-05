@@ -11,7 +11,7 @@ class SEAHORSE_API UExchangeHandCardsEffectTask : public UResolvedCardEffectTask
 public:
 	virtual bool RequiresTargetSelection() const override { return true; }
 	virtual void StartEffect_Implementation() override;
-	virtual void HandleHandCardsSelected(const TArray<ASHCard*>& Cards) override;
+	virtual void HandleHandCardsSelected(const TArray<ASHCard*>& Cards, ASHHand* SelectedParticipant) override;
 	virtual void HandleParticipantSelected(ASHHand* Hand) override;
 	virtual ECardEffectPairDisposition GetPairDisposition_Implementation() const override
 	{ return bTransferred ? ECardEffectPairDisposition::MoveToVictoryStack : ECardEffectPairDisposition::KeepOnTable; }
@@ -19,6 +19,7 @@ public:
 protected:
 	virtual void ResolveAbility() override;
 private:
+	TArray<ASHHand*> GetRecipientCandidates() const;
 	void RequestNextDraw();
 	UPROPERTY() TArray<TObjectPtr<ASHCard>> OfferedCards;
 	UPROPERTY() TObjectPtr<ASHHand> Recipient;
