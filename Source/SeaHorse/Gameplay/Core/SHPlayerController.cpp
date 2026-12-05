@@ -22,6 +22,7 @@
 #include "Components/MeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Gameplay/Presentation/CardReactionPrompt.h"
+#include "Gameplay/Presentation/SHFrozenEffect.h"
 #include "Gameplay/Presentation/CardSelectionPrompt.h"
 #include "Gameplay/Presentation/SHHandRevealPawn.h"
 #include "Engine/GameViewportClient.h"
@@ -608,6 +609,20 @@ bool ASHPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	if (ActiveReactionOfferId != INDEX_NONE) { return true; }
 	if (IsLocalController() && Params.Key == EKeys::LeftMouseButton && Params.Event == IE_Pressed)
 	{
+		FHitResult IceHit;
+		if (GetHitResultUnderCursor(ASHFrozenEffect::ClickTraceChannel, false, IceHit))
+		{
+			if (ASHFrozenEffect* Ice = Cast<ASHFrozenEffect>(IceHit.GetActor()); IsValid(Ice))
+			{
+				FHitResult VisibleHit;
+				if (!GetHitResultUnderCursor(ECC_Visibility, true, VisibleHit) ||
+					VisibleHit.GetActor() == Ice || VisibleHit.Distance >= IceHit.Distance)
+				{
+					Ice->OnVisualClick(IceHit.ImpactPoint);
+				}
+			}
+		}
+
 		FVector Origin;
 		FVector Direction;
 		if (DeprojectMousePositionToWorld(Origin, Direction))
