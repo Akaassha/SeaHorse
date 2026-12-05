@@ -29,21 +29,37 @@ bool FSHSixPlayerSeatsTest::RunTest(const FString& Parameters)
             ASHHand* Hand = World->SpawnActor<ASHHand>();
             Hand->SetLayoutSeatIndex(Seat);
             Hands.Add(Hand);
-            if (Seat < HumanCount)
-            {
-                ASHPlayerState* Player = World->SpawnActor<ASHPlayerState>();
-                State->AddPlayerState(Player);
-                Player->SetHand(Hand);
-                Players.Add(Player);
-            }
         }
         FString Error;
         TestTrue(TEXT("Discover valid map seats"), Mode->DiscoverTableSeats(Error));
         TestEqual(TEXT("Capacity comes from map"), Mode->TotalSeatCount, SeatCount);
+        Mode->ExpectedPlayerCount = HumanCount;
+        const bool bOppositeSeats = SeatCount == 4 && HumanCount == 2;
+        for (int32 Index = 0; Index < HumanCount; ++Index)
+        {
+            ASHHand* Hand = Mode->FindAvailableHand();
+            if (!TestNotNull(TEXT("An unoccupied human seat is available"), Hand))
+            {
+                World->DestroyWorld(false);
+                return false;
+            }
+            TestEqual(TEXT("Human receives the expected table seat"), Hand->GetLayoutSeatIndex(),
+                bOppositeSeats ? Index * 2 : Index);
+            ASHPlayerState* Player = World->SpawnActor<ASHPlayerState>();
+            State->AddPlayerState(Player);
+            Hand->SetOwner(Player);
+            Player->SetHand(Hand);
+            Players.Add(Player);
+        }
         Mode->AssignSeats();
         Mode->InitializeParticipantHands();
         TestEqual(TEXT("All seats participate"), State->GetParticipantCount(), SeatCount);
         TestEqual(TEXT("Unoccupied seats are BN"), State->GetNPCHands().Num(), SeatCount - HumanCount);
+        if (bOppositeSeats)
+        {
+            TestTrue(TEXT("Both side seats are BN"), State->GetNPCHands().Contains(Hands[1]) &&
+                State->GetNPCHands().Contains(Hands[3]));
+        }
         UDeckComponent* Deck = NewObject<UDeckComponent>(Mode);
         const int32 CardCount = SeatCount * 3 + 1;
         for (int32 Index = 0; Index < CardCount; ++Index)

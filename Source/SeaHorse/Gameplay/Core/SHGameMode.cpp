@@ -157,6 +157,7 @@ void ASHGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewP
 ASHHand* ASHGameMode::FindAvailableHand() const
 {
     ASHHand* AvailableHand = nullptr;
+    const bool bSeatPlayersOpposite = TotalSeatCount == 4 && ExpectedPlayerCount == 2;
 
     for (TActorIterator<ASHHand> It(GetWorld()); It; ++It)
     {
@@ -167,7 +168,8 @@ ASHHand* ASHGameMode::FindAvailableHand() const
             continue;
         }
 
-        if (Hand->GetLayoutSeatIndex() == INDEX_NONE)
+        const int32 Seat = Hand->GetLayoutSeatIndex();
+        if (Seat == INDEX_NONE || (bSeatPlayersOpposite && Seat != 0 && Seat != 2))
         {
             continue;
         }
@@ -178,7 +180,7 @@ ASHHand* ASHGameMode::FindAvailableHand() const
         }
 
         if (!IsValid(AvailableHand) ||
-            Hand->GetLayoutSeatIndex() < AvailableHand->GetLayoutSeatIndex())
+            Seat < AvailableHand->GetLayoutSeatIndex())
         {
             AvailableHand = Hand;
         }
